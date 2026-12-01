@@ -7,8 +7,11 @@ describe('Login', () => {
 
   it('Login com dados válidos deve permitir o acesso ao dashboard', () => {
 
-    cy.get('#username').click().type('cloe.alberto')
-    cy.get('#senha').click().type('101010')
+    cy.fixture('credentials').then(credentials => {
+      cy.get('#username').click().type(credentials.validas.usuario)
+      cy.get('#senha').click().type(credentials.validas.senha)
+    })
+
     cy.screenshot('print-apos-dados-de-login-validos')
     cy.contains('button', 'Entrar').click()
     cy.screenshot('print-apos-clicar-em-entrar')
@@ -19,8 +22,11 @@ describe('Login', () => {
 
   it('Login com dados inválidos deve mostrar mensagem de erro', () => {
 
-    cy.get('#username').click().type('cloe.alberto')
-    cy.get('#senha').click().type('121010')
+    cy.fixture('credentials').then(credentials => {
+      cy.get('#username').click().type(credentials.invalidas.usuario)
+      cy.get('#senha').click().type(credentials.invalidas.senha)
+    })
+
     cy.contains('button', 'Entrar').click()
 
     cy.get('.toast').should('have.text', 'Erro no login. Tente novamente.')
