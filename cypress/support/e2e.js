@@ -15,3 +15,6 @@
 
 // Import commands.js using ES2015 syntax:
 import './commands'
+
+// Report de testes em HTML
+import 'cypress-mochawesome-reporter/register'

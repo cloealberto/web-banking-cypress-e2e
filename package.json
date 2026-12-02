@@ -23,6 +23,7 @@
   },
   "homepage": "https://github.com/cloealberto/web-banking-cypress-e2e#readme",
   "devDependencies": {
-    "cypress": "^14.5.1"
+    "cypress": "^14.5.1",
+    "cypress-mochawesome-reporter": "^5.0.0"
   }
 }
