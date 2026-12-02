@@ -1,0 +1,180 @@
+name: Cypress E2E Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  e2e:
+    name: Run Cypress E2E Suite
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: banco
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - name: Checkout E2E repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install E2E dependencies
+        run: npm ci
+
+      - name: Clone and install banco-api and banco-web
+        run: |
+          git clone --depth 1 https://github.com/juliodelimas/banco-api.git /tmp/banco-api
+          npm --prefix /tmp/banco-api ci
+
+          git clone --depth 1 https://github.com/juliodelimas/banco-web.git /tmp/banco-web
+          npm --prefix /tmp/banco-web install --omit=dev
+
+      - name: Initialize MySQL schema and seed test data
+        run: |
+          node -e "
+            const mysql = require('/tmp/banco-api/node_modules/mysql2/promise');
+            (async () => {
+              const conn = await mysql.createConnection({
+                host: '127.0.0.1',
+                port: 3306,
+                user: 'root',
+                password: 'root',
+                database: 'banco',
+                charset: 'utf8mb4',
+                multipleStatements: true
+              });
+
+              await conn.query(\`
+                CREATE TABLE IF NOT EXISTS contas (
+                  id INT AUTO_INCREMENT PRIMARY KEY,
+                  titular VARCHAR(100) NOT NULL,
+                  saldo DECIMAL(10, 2) NOT NULL,
+                  ativa BOOLEAN DEFAULT TRUE
+                ) DEFAULT CHARSET=utf8mb4;
+
+                CREATE TABLE IF NOT EXISTS transferencias (
+                  id INT AUTO_INCREMENT PRIMARY KEY,
+                  conta_origem_id INT NOT NULL,
+                  conta_destino_id INT NOT NULL,
+                  valor DECIMAL(10, 2) NOT NULL,
+                  data_hora DATETIME DEFAULT CURRENT_TIMESTAMP,
+                  autenticada BOOLEAN DEFAULT FALSE,
+                  FOREIGN KEY (conta_origem_id) REFERENCES contas(id),
+                  FOREIGN KEY (conta_destino_id) REFERENCES contas(id)
+                ) DEFAULT CHARSET=utf8mb4;
+
+                CREATE TABLE IF NOT EXISTS usuarios (
+                  id INT AUTO_INCREMENT PRIMARY KEY,
+                  username VARCHAR(50) NOT NULL UNIQUE,
+                  senha VARCHAR(255) NOT NULL
+                ) DEFAULT CHARSET=utf8mb4;
+
+                INSERT INTO usuarios (username, senha)
+                VALUES ('cloe.alberto', '101010');
+
+                INSERT INTO contas (titular, saldo, ativa)
+                VALUES
+                  ('João da Silva', 10000.00, TRUE),
+                  ('Maria Oliveira', 10000.00, TRUE);
+              \`);
+
+              await conn.end();
+              console.log('Database initialized and seeded successfully.');
+            })().catch((err) => {
+              console.error(err);
+              process.exit(1);
+            });
+          "
+
+      - name: Start banco-api and banco-web
+        run: |
+          (
+            cd /tmp/banco-api
+            DB_HOST=127.0.0.1 \
+            DB_USER=root \
+            DB_PASSWORD=root \
+            DB_NAME=banco \
+            JWT_SECRET=ci_test_secret \
+            PORT=3000 \
+            nohup npm run rest-api > /tmp/banco-api.log 2>&1 &
+          )
+
+          (
+            cd /tmp/banco-web
+            API_BASE_URL=http://localhost:3000 \
+            PORT=4000 \
+            nohup npm run server > /tmp/banco-web.log 2>&1 &
+          )
+
+          echo "Waiting for banco-api on port 3000..."
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:3000/api-docs/ > /dev/null 2>&1; then
+              echo "banco-api is up!"
+              break
+            fi
+            if [ "$i" -eq 30 ]; then
+              echo "banco-api failed to start:"
+              cat /tmp/banco-api.log
+              exit 1
+            fi
+            sleep 1
+          done
+
+          echo "Waiting for banco-web on port 4000..."
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:4000 > /dev/null 2>&1; then
+              echo "banco-web is up!"
+              break
+            fi
+            if [ "$i" -eq 30 ]; then
+              echo "banco-web failed to start:"
+              cat /tmp/banco-web.log
+              exit 1
+            fi
+            sleep 1
+          done
+
+      - name: Run Cypress E2E tests
+        run: npm test
+
+      - name: Print server logs on failure
+        if: failure()
+        run: |
+          echo "=== banco-api.log ==="
+          cat /tmp/banco-api.log || true
+          echo "=== banco-web.log ==="
+          cat /tmp/banco-web.log || true
+
+      - name: Upload Mochawesome HTML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mochawesome-html-report
+          path: cypress/reports/html
+          if-no-files-found: ignore
+
+      - name: Upload Cypress screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cypress-screenshots
+          path: cypress/screenshots
+          if-no-files-found: ignore

@@ -3,6 +3,7 @@
 ![Cypress](https://img.shields.io/badge/Cypress-14.5.1-17202C?style=for-the-badge&logo=cypress&logoColor=69D3A7)
 ![JavaScript](https://img.shields.io/badge/JavaScript-ES2020-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
 ![Mochawesome](https://img.shields.io/badge/Reports-Mochawesome_HTML-4CAF50?style=for-the-badge)
+[![Cypress E2E Tests](https://github.com/cloealberto/web-banking-cypress-e2e/actions/workflows/cypress.yml/badge.svg)](https://github.com/cloealberto/web-banking-cypress-e2e/actions/workflows/cypress.yml)
 
 Projeto de portfólio focado em **automação de testes End-to-End (E2E)** utilizando **Cypress** e **JavaScript**, estruturado com **Custom Commands modularizados**, **Fixtures**, **boas práticas de seleção de elementos** e **geração automática de relatórios em HTML**.
 
@@ -20,6 +21,9 @@ O foco vai além de fazer testes passarem: o projeto aplica padrões de engenhar
 
 ```text
 web-banking-cypress-e2e/
+├── .github/
+│   └── workflows/
+│       └── cypress.yml                # Pipeline CI no GitHub Actions (MySQL + API + Web + Cypress)
 ├── cypress/
 │   ├── e2e/
 │   │   ├── login.cy.js                # Cenários E2E de autenticação
@@ -56,8 +60,8 @@ web-banking-cypress-e2e/
 Antes de rodar os testes, certifique-se de ter:
 1. **[Node.js](https://nodejs.org/)** (versão LTS recomendada) e **npm** instalados.
 2. As aplicações alvo em execução localmente:
-   - **API:** `banco-api` rodando e acessível pela aplicação web.
-   - **Aplicação Web:** `banco-web` rodando em `http://localhost:4000` *(URL configurada como `baseUrl` no `cypress.config.js`)*.
+   - **API:** [banco-api](https://github.com/juliodelimas/banco-api) rodando em `http://localhost:3000` com banco MySQL configurado.
+   - **Aplicação Web:** [banco-web](https://github.com/juliodelimas/banco-web) rodando em `http://localhost:4000` *(URL configurada como `baseUrl` no `cypress.config.js`)*.
 
 ### 1. Clonar o repositório
 ```bash
@@ -91,7 +95,7 @@ npm install
 
 - **Executar em modo headed (visualizando o navegador pelo CLI):**
   ```bash
-  npx cypress run --headed
+  npm run cy:headed
   ```
 
 - **Sobrescrever a `baseUrl` para outro ambiente (opcional):**
@@ -116,6 +120,18 @@ O relatório apresenta:
 - Evidências de screenshots integradas em caso de falhas ou capturas manuais.
 
 *(A pasta `cypress/reports` está listada no `.gitignore` para manter o repositório limpo de artefatos gerados automaticamente.)*
+
+---
+
+## Integração Contínua (GitHub Actions)
+
+O workflow [.github/workflows/cypress.yml](.github/workflows/cypress.yml) executa automaticamente a suíte E2E a cada **push** ou **Pull Request** direcionado à branch `main` (e também permite disparo manual via `workflow_dispatch`).
+
+Em cada execução no CI, o pipeline:
+1. Provisiona um container de serviço **MySQL 8.0** e inicializa o schema e a massa de dados de teste.
+2. Clona e sobe automaticamente a [banco-api](https://github.com/juliodelimas/banco-api) (porta `3000`) e o [banco-web](https://github.com/juliodelimas/banco-web) (porta `4000`).
+3. Executa toda a suíte Cypress em modo headless (`npm test`).
+4. Publica o relatório HTML (`mochawesome-html-report`) e os screenshots (`cypress-screenshots`) como *Artifacts* disponíveis para download na aba **Actions**.
 
 ---
 
